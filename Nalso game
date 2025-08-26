@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<title>Mini Jeux by Ishac 🌠</title>
+<style>
+  :root{
+    --violet:#7d3cff;
+    --bleu:#63c5ff;
+    --fondA:#2193b0;
+    --fondB:#6dd5ed;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:Arial,Helvetica,sans-serif;
+    color:#fff;
+    text-align:center;
+    background:linear-gradient(to bottom,var(--fondA),var(--fondB));
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+  h1{margin:16px 8px 4px}
+  h1 small{display:block;font-weight:normal;opacity:.9}
+  .toolbar{margin:8px 0 12px}
+  .btn{
+    appearance:none;border:none;border-radius:12px;
+    padding:10px 16px;margin:6px;cursor:pointer;font-weight:bold;
+    background:#fff;color:#222;transition:transform .15s;
+  }
+  .btn:hover{transform:scale(1.05)}
+  .card{
+    background:rgba(255,255,255,.12);
+    border:1px solid rgba(255,255,255,.2);
+    border-radius:16px;
+    padding:16px 18px;margin:12px auto;max-width:760px;backdrop-filter:blur(4px);
+  }
+  .mode-select{display:flex;gap:24px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+  .mode-select label{cursor:pointer}
+  #gameArea{width:100%;max-width:900px;margin:12px auto 40px}
+
+  /* Grilles */
+  table{margin:14px auto;border-collapse:separate;border-spacing:6px}
+  td{
+    width:64px;height:64px;border-radius:10px;
+    background:#fff;border:2px solid #222;cursor:pointer;
+    text-align:center;vertical-align:middle;font-size:44px;font-weight:bold;color:#222;
+    position:relative;overflow:hidden;
+  }
+
+  /* Puissance 4 : pions ronds (pas d’emoji) */
+  .cell-p4{border-radius:12px;background:#dfe6ef;border-color:#1d2a39}
+  .piece{
+    width:56px;height:56px;border-radius:50%;margin:auto;
+    box-shadow:inset 0 6px 10px rgba(255,255,255,.55), inset 0 -8px 14px rgba(0,0,0,.25), 0 4px 10px rgba(0,0,0,.25);
+  }
+  .p1{background:var(--violet)}
+  .p2{background:var(--bleu)}
+  .status{margin:6px 0 10px;font-weight:bold}
+  .subtle{opacity:.9}
+
+  /* Morpion : X / O */
+  .ttt td{font-size:48px}
+  .ttt .X{color:#6a00ff;text-shadow:0 2px 10px rgba(0,0,0,.25)}
+  .ttt .O{color:#0077ff;text-shadow:0 2px 10px rgba(0,0,0,.25)}
+
+  /* Footer crédit */
+  .credit{margin:16px 0 24px;opacity:.95}
+</style>
+</head>
+<body>
+  <h1>Mini Jeux <small>✨ Jeu fait par Ishac 🌠</small></h1>
+
+  <div class="toolbar">
+    <button class="btn" id="musicBtn" onclick="toggleMusic()">🎵 Musique</button>
+  </div>
+
+  <!-- MENU -->
+  <div id="menu" class="card">
+    <h2>Choisis ton jeu</h2>
+
+    <div class="card">
+      <h3>Puissance 4</h3>
+      <div class="mode-select">
+        <label><input type="radio" name="modeP4" value="1v1" checked /> 1&nbsp;vs&nbsp;1</label>
+        <label><input type="radio" name="modeP4" value="robot" /> vs&nbsp;Robot</label>
+      </div>
+      <div class="subtle">J1&nbsp;: pion violet • J2&nbsp;: pion bleu ciel</div>
+      <button class="btn" onclick="startGame('puissance4')">Jouer</button>
+    </div>
+
+    <div class="card">
+      <h3>Morpion</h3>
+      <div class="mode-select">
+        <label><input type="radio" name="modeM" value="1v1" checked /> 1&nbsp;vs&nbsp;1</label>
+        <label><input type="radio" name="modeM" value="robot" /> vs&nbsp;Robot</label>
+      </div>
+      <div class="subtle">J1&nbsp;: X • J2&nbsp;: O</div>
+      <button class="btn" onclick="startGame('morpion')">Jouer</button>
+    </div>
+  </div>
+
+  <!-- ZONE DE JEU -->
+  <div id="gameArea"></div>
+
+  <div class="credit">© Ishac 🌠</div>
+
+  <!-- MUSIQUES -->
+  <audio id="menuMusic" loop>
+    <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg" />
+  </audio>
+  <audio id="p4Music" loop>
+    <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3" type="audio/mpeg" />
+  </audio>
+  <audio id="morpionMusic" loop>
+    <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3" type="audio/mpeg" />
+  </audio>
+
+<script>
+/* ========= Références audio (safe pour CodePen) ========= */
+const menuMusic   = document.getElementById('menuMusic');
+const p4Music     = document.getElementById('p4Music');
+const morpionMusic= document.getElementById('morpionMusic');
+
+/* ========= État global ========= */
+let currentGame = null;    // 'puissance4' | 'morpion' | null
+let vsRobot = false;       // true si mode vs robot
+let finJeu = false;        // fin de partie
+let currentPlayer;         // P4: 'P1'|'P2' | TTT: 'X'|'O'
+let board;                 // tableau d'état
+let musicOn = true;
+
+/* ========= Utilitaires musique ========= */
+function stopAllMusic(){
+  [menuMusic,p4Music,morpionMusic].forEach(a=>{ a.pause(); a.currentTime=0; });
+}
+function toggleMusic(){
+  musicOn = !musicOn;
+  if(!musicOn){ stopAllMusic(); document.getElementById('musicBtn').textContent='🔇 Musique'; return; }
+  document.getElementById('musicBtn').textContent='🎵 Musique';
+  if(currentGame==='puissance4') p4Music.play().catch(()=>{});
+  else if(currentGame==='morpion') morpionMusic.play().catch(()=>{});
+  else menuMusic.play().catch(()=>{});
+}
+
+/* ========= Navigation ========= */
+function startGame(game){
+  currentGame = game;
+  finJeu = false;
+
+  document.getElementById('menu').style.display='none';
+  document.getElementById('gameArea').innerHTML='';
+
+  if(game==='puissance4'){
+    vsRobot = document.querySelector('input[name="modeP4"]:checked').value === 'robot';
+    initPuissance4();
+    if(musicOn){ stopAllMusic(); p4Music.play().catch(()=>{}); }
+  }else{
+    vsRobot = document.querySelector('input[name="modeM"]:checked').value === 'robot';
+    initMorpion();
+    if(musicOn){ stopAllMusic(); morpionMusic.play().catch(()=>{}); }
+  }
+}
+
+function backMenu(){
+  currentGame = null;
+  document.getElementById('gameArea').innerHTML='';
+  document.getElementById('menu').style.display='block';
+  if(musicOn){ stopAllMusic(); menuMusic.play().catch(()=>{}); }
+}
+
+/* =========================================================
+   PUISSANCE 4 (J1 violet, J2 bleu ciel) — pions CSS ronds
+   ========================================================= */
+const ROWS = 6, COLS = 7;
+
+function initPuissance4(){
+  board = Array.from({length:ROWS},()=>Array(COLS).fill('')); // '' | 'P1' | 'P2'
+  currentPlayer = 'P1';
+  renderPuissance4('À Joueur 1 (Violet)');
+}
+
+function renderPuissance4(statusText){
+  let html = `<div class="card">
+    <h2>Puissance 4</h2>
+    <div class="status">${statusText}</div>
+    <table>`;
+  for(let r=0;r<ROWS;r++){
+    html += '<tr>';
+    for(let c=0;c<COLS;c++){
+      const v = board[r][c];
+      const piece = v ? `<div class="piece ${v==='P1'?'p1':'p2'}"></div>` : '';
+      html += `<td class="cell-p4" onclick="playP4(${c})">${piece}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += `</table>
+    <button class="btn" onclick="initPuissance4()">Rejouer</button>
+    <button class="btn" onclick="backMenu()">Retour menu</button>
+  </div>`;
+  document.getElementById('gameArea').innerHTML = html;
+}
+
+function playP4(col){
+  if(finJeu) return;
+  // trouver la 1ère case libre depuis le bas
+  let placedRow = -1;
+  for(let r=ROWS-1;r>=0;r--){
+    if(board[r][col]===''){ board[r][col]=currentPlayer; placedRow=r; break; }
+  }
+  if(placedRow===-1) return; // colonne pleine -> rien
+
+  if(checkWinP4(placedRow,col)){
+    finJeu = true;
+    const label = currentPlayer==='P1' ? 'Joueur 1 (Violet)' : 'Joueur 2 (Bleu ciel)';
+    renderPuissance4(`${label} gagne !`);
+    return;
+  }
+
+  // match nul ?
+  if(board[0].every(v=>v!=='')){ finJeu=true; renderPuissance4('Match nul !'); return; }
+
+  // switch joueur
+  currentPlayer = currentPlayer==='P1' ? 'P2' : 'P1';
+  renderPuissance4(`À ${currentPlayer==='P1'?'Joueur 1 (Violet)':'Joueur 2 (Bleu ciel)'}`);
+
+  // robot
+  if(vsRobot && currentPlayer==='P2' && !finJeu){
+    setTimeout(robotP4, 450);
+  }
+}
+
+function robotP4(){
+  // Robot simple et régulier : essaye au centre si possible, sinon colonne aléatoire dispo
+  const dispos = [];
+  for(let c=0;c<COLS;c++) if(board[0][c]==='') dispos.push(c);
+  if(dispos.length===0) return;
+  const prefer = [3,2,4,1,5,0,6].find(c => board[0][c]===''); // favoriser le centre
+  const col = prefer ?? dispos[Math.floor(Math.random()*dispos.length)];
+  playP4(col);
+}
+
+function checkWinP4(r,c){
+  const J = board[r][c];
+  const dirs = [[1,0],[0,1],[1,1],[1,-1]];
+  for(const [dr,dc] of dirs){
+    let count=1;
+    // sens +
+    let rr=r+dr, cc=c+dc;
+    while(rr>=0&&rr<ROWS&&cc>=0&&cc<COLS&&board[rr][cc]===J){ count++; rr+=dr; cc+=dc; }
+    // sens -
+    rr=r-dr; cc=c-dc;
+    while(rr>=0&&rr<ROWS&&cc>=0&&cc<COLS&&board[rr][cc]===J){ count++; rr-=dr; cc-=dc; }
+    if(count>=4) return true;
+  }
+  return false;
+}
+
+/* =========================================
+   MORPION (Tic-Tac-Toe) — X et O uniquement
+   ========================================= */
+function initMorpion(){
+  board = [['','',''],['','',''],['','', '']]; // '' | 'X' | 'O'
+  currentPlayer = 'X'; // J1 = X
+  finJeu = false;
+  renderTTT('À Joueur 1 (X)');
+}
+
+function renderTTT(statusText){
+  let html = `<div class="card">
+    <h2>Morpion</h2>
+    <div class="status">${statusText}</div>
+    <table class="ttt">`;
+  for(let r=0;r<3;r++){
+    html += '<tr>';
+    for(let c=0;c<3;c++){
+      const v = board[r][c];
+      const cls = v ? ` class="${v}"` : '';
+      html += `<td${cls} onclick="playTTT(${r},${c})">${v}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += `</table>
+    <button class="btn" onclick="initMorpion()">Rejouer</button>
+    <button class="btn" onclick="backMenu()">Retour menu</button>
+  </div>`;
+  document.getElementById('gameArea').innerHTML = html;
+}
+
+function playTTT(r,c){
+  if(finJeu || board[r][c]!=='') return;
+  board[r][c] = currentPlayer;
+
+  if(checkWinTTT()){
+    finJeu = true;
+    const label = currentPlayer==='X' ? 'Joueur 1 (X)' : 'Joueur 2 (O)';
+    renderTTT(`${label} gagne !`);
+    return;
+  }
+
+  // nul ?
+  if(board.flat().every(v=>v!=='')){
+    finJeu = true; renderTTT('Match nul !'); return;
+  }
+
+  // tour suivant
+  currentPlayer = currentPlayer==='X' ? 'O' : 'X';
+  renderTTT(`À ${currentPlayer==='X'?'Joueur 1 (X)':'Joueur 2 (O)'}`);
+
+  // robot illimité : joue toujours quand c'est "O" (J2) et mode robot activé
+  if(vsRobot && currentPlayer==='O' && !finJeu){
+    setTimeout(robotTTT, 400);
+  }
+}
+
+function robotTTT(){
+  // Robot régulier : gagne si possible, bloque sinon, sinon centre, sinon coin, sinon aléatoire
+  // 1) gagner ?
+  const winMove = findBestTTT('O');
+  if(winMove){ playTTT(winMove[0], winMove[1]); return; }
+  // 2) bloquer X ?
+  const blockMove = findBestTTT('X');
+  if(blockMove){ playTTT(blockMove[0], blockMove[1]); return; }
+  // 3) centre ?
+  if(board[1][1]===''){ playTTT(1,1); return; }
+  // 4) coin dispo ?
+  const coins = [[0,0],[0,2],[2,0],[2,2]].filter(([r,c])=>board[r][c]==='');
+  if(coins.length){ const [r,c]=coins[Math.floor(Math.random()*coins.length)]; playTTT(r,c); return; }
+  // 5) sinon n'importe quelle case
+  const libres = [];
+  for(let r=0;r<3;r++)for(let c=0;c<3;c++) if(board[r][c]==='') libres.push([r,c]);
+  if(libres.length){ const [r,c]=libres[Math.floor(Math.random()*libres.length)]; playTTT(r,c); }
+}
+function findBestTTT(sym){
+  // si sym joue un coup qui gagne tout de suite, renvoie [r,c]
+  for(let r=0;r<3;r++){
+    for(let c=0;c<3;c++){
+      if(board[r][c]===''){
+        board[r][c]=sym;
+        const win = checkWinTTT();
+        board[r][c]='';
+        if(win) return [r,c];
+      }
+    }
+  }
+  return null;
+}
+
+function checkWinTTT(){
+  for(let i=0;i<3;i++){
+    if(board[i][0]!=='' && board[i][0]===board[i][1] && board[i][1]===board[i][2]) return true;
+    if(board[0][i]!=='' && board[0][i]===board[1][i] && board[1][i]===board[2][i]) return true;
+  }
+  if(board[0][0]!=='' && board[0][0]===board[1][1] && board[1][1]===board[2][2]) return true;
+  if(board[0][2]!=='' && board[0][2]===board[1][1] && board[1][1]===board[2][0]) return true;
+  return false;
+}
+
+/* ========= Lancer musique du menu au chargement ========= */
+window.addEventListener('load', ()=>{ if(musicOn) menuMusic.play().catch(()=>{}); });
+</script>
+</body>
+</html>
+```0
